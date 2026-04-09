@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Bitcoin Network Evolution — W1–W30</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#080810;--surface:#0d0d1a;--surface2:#111120;--surface3:#181828;
+  --border:#1a1a2e;--border2:#22223a;
+  --text:#e0e0f0;--text-muted:#6868a0;--text-faint:#2e2e50;
+  --btc:#f7931a;--btc2:#ffb347;
+  --blue:#4a9eff;--teal:#00d4aa;--green:#00ff88;--red:#ff4466;--purple:#9b59ff;
+  --font:'Inter',sans-serif;--mono:'JetBrains Mono',monospace;
+  --r:8px;
+}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:var(--font);font-size:14px;overflow:hidden}
+#app{display:grid;grid-template-rows:52px 1fr 136px;height:100vh;width:100vw}
+
+/* ── Header ──────────────────────────────────────────────────────────────── */
+#header{
+  display:flex;align-items:center;gap:12px;padding:0 16px;
+  background:var(--surface);border-bottom:1px solid var(--border);z-index:100;
+}
+.logo{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.logo-text{font-size:14px;font-weight:700;letter-spacing:-.3px}
+.logo-sub{font-size:10px;color:var(--text-muted)}
+.pill-group{display:flex;gap:3px;background:var(--surface2);padding:3px;border-radius:var(--r)}
+.pill{
+  padding:4px 12px;border-radius:6px;border:none;cursor:pointer;
+  font-size:11px;font-weight:600;font-family:var(--font);
+  color:var(--text-muted);background:transparent;transition:all .2s;white-space:nowrap;
+}
+.pill.active{background:var(--btc);color:#000}
+.pill.active-blue{background:var(--blue);color:#000}
+.spacer{flex:1}
+.hstat{display:flex;flex-direction:column;align-items:flex-end;gap:0;padding:0 10px;border-left:1px solid var(--border)}
+.hstat .v{font-size:13px;font-weight:600;font-family:var(--mono);line-height:1.2}
+.hstat .l{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em}
+#week-badge{background:var(--btc);color:#000;font-weight:700;font-size:12px;padding:3px 11px;border-radius:20px;white-space:nowrap}
+
+/* ── Main ────────────────────────────────────────────────────────────────── */
+#main{display:grid;grid-template-columns:1fr 300px;overflow:hidden}
+
+/* ── Graph ───────────────────────────────────────────────────────────────── */
+#graph-wrap{position:relative;overflow:hidden;background:radial-gradient(ellipse 70% 60% at 50% 50%,#0d0d22 0%,var(--bg) 100%)}
+#graph-svg{width:100%;height:100%;display:block}
+.overlay-top{position:absolute;top:14px;left:14px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.badge{
+  display:inline-flex;align-items:center;gap:5px;
+  background:rgba(8,8,16,.82);backdrop-filter:blur(8px);
+  border:1px solid var(--border2);border-radius:20px;
+  padding:4px 11px;font-size:10px;font-weight:600;
+}
+.badge-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.badge-etf{border-color:var(--btc);color:var(--btc);background:rgba(247,147,26,.1)}
+.badge-date{font-family:var(--mono);font-size:9px;color:var(--text-muted)}
+
+/* Layout toggle — top right of graph */
+.graph-toolbar{
+  position:absolute;top:14px;right:14px;display:flex;gap:6px;pointer-events:all;
+}
+.tbtn{
+  display:flex;align-items:center;gap:5px;
+  padding:5px 10px;border-radius:var(--r);
+  background:rgba(8,8,16,.82);backdrop-filter:blur(8px);
+  border:1px solid var(--border2);font-size:10px;font-weight:600;
+  color:var(--text-muted);cursor:pointer;transition:all .2s;font-family:var(--font);
+}
+.tbtn.active{border-color:var(--blue);color:var(--blue)}
+.tbtn:hover{border-color:var(--text-muted)}
+
+.zoom-btns{position:absolute;bottom:14px;right:14px;display:flex;gap:5px}
+.ibtn{
+  width:30px;height:30px;border-radius:var(--r);
+  background:rgba(8,8,16,.8);border:1px solid var(--border2);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;color:var(--text-muted);font-size:13px;transition:all .2s;
+}
+.ibtn:hover{border-color:var(--btc);color:var(--btc)}
+
+/* ── Tooltip ─────────────────────────────────────────────────────────────── */
+#tt{
+  position:fixed;display:none;
+  background:rgba(8,8,16,.95);backdrop-filter:blur(12px);
+  border:1px solid var(--border2);border-radius:var(--r);
+  padding:8px 12px;pointer-events:none;z-index:300;min-width:130px;
+}
+.tt-h{font-weight:700;color:var(--btc);margin-bottom:3px;font-size:11px}
+.tt-r{display:flex;justify-content:space-between;gap:14px;color:var(--text-muted);font-size:10px}
+.tt-r span{color:var(--text);font-family:var(--mono)}
+
+/* ── Sidebar ─────────────────────────────────────────────────────────────── */
+#sidebar{
+  overflow-y:auto;background:var(--surface);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;
+}
+#sidebar::-webkit-scrollbar{width:3px}
+#sidebar::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px}
+.ss{padding:12px 14px;border-bottom:1px solid var(--border)}
+.ss h3{font-size:9px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint);margin-bottom:9px}
+.kgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.kpi{
+  background:var(--surface2);border:1px solid var(--border);border-radius:var(--r);
+  padding:7px 9px;
+}
+.kpi .kv{font-size:16px;font-weight:700;font-family:var(--mono);letter-spacing:-.4px;line-height:1;transition:color .3s}
+.kpi .kl{font-size:8px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;margin-top:2px}
+.kpi .kd{font-size:9px;font-family:var(--mono);margin-top:2px}
+.pos{color:#00ff88}.neg{color:#ff4466}.neu{color:var(--text-faint)}
+#insight{
+  background:linear-gradient(135deg,rgba(247,147,26,.07),rgba(247,147,26,.02));
+  border:1px solid rgba(247,147,26,.18);border-radius:var(--r);
+  padding:9px 11px;font-size:11px;line-height:1.55;
+  position:relative;overflow:hidden;
+}
+#insight::before{content:'';position:absolute;top:0;left:0;width:2px;height:100%;background:var(--btc)}
+.mini-wrap{height:70px;position:relative}
+.cl{font-size:9px;color:var(--text-muted);margin-bottom:3px;display:flex;justify-content:space-between}
+.leg{display:flex;flex-wrap:wrap;gap:7px}
+.li{display:flex;align-items:center;gap:4px;font-size:9px;color:var(--text-muted)}
+.ld{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+
+/* ── Timeline ────────────────────────────────────────────────────────────── */
+#timeline{
+  background:var(--surface);border-top:1px solid var(--border);
+  padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px;
+}
+.tlc{display:flex;align-items:center;gap:10px}
+.tll{display:flex;align-items:center;gap:7px}
+#play-btn{
+  width:34px;height:34px;border-radius:50%;background:var(--btc);
+  border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  color:#000;font-size:15px;transition:transform .15s,background .2s;flex-shrink:0;
+}
+#play-btn:hover{transform:scale(1.08);background:var(--btc2)}
+.spd{
+  background:var(--surface2);border:1px solid var(--border2);color:var(--text);
+  border-radius:var(--r);padding:3px 7px;font-size:10px;font-family:var(--font);cursor:pointer;
+}
+.lpbtn{
+  font-size:10px;font-weight:600;padding:3px 9px;
+  border-radius:var(--r);border:1px solid var(--border2);
+  background:transparent;color:var(--text-muted);cursor:pointer;font-family:var(--font);transition:all .2s;
+}
+.lpbtn.on{border-color:var(--blue);color:var(--blue)}
+.tlr{display:flex;align-items:center;gap:8px;margin-left:auto}
+.tli{font-size:11px;color:var(--text-muted)}
+.tli strong{color:var(--text);font-family:var(--mono)}
+/* Week strip */
+#tl-strip{display:flex;justify-content:space-between;gap:2px}
+.tw{
+  flex:1;height:28px;border-radius:3px;cursor:pointer;
+  position:relative;display:flex;align-items:flex-end;
+  background:rgba(255,255,255,.02);transition:background .15s;overflow:hidden;
+}
+.tw:hover{background:rgba(255,255,255,.06)}
+.tw.cur::after{
+  content:'';position:absolute;inset:0;border:1px solid var(--btc);border-radius:3px;
+}
+.tw .tb{position:absolute;bottom:0;left:0;right:0;transition:height .3s}
+.tw.etfw{border-top:2px solid rgba(247,147,26,.5)}
+.tw-label{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);font-size:6px;color:var(--text-faint);white-space:nowrap}
+
+/* Animations */
+@keyframes fadein{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.fi{animation:fadein .25s ease forwards}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loading{
+  position:fixed;inset:0;background:var(--bg);z-index:1000;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+}
+.spinner{width:44px;height:44px;border:2px solid var(--border2);border-top-color:var(--btc);border-radius:50%;animation:spin .8s linear infinite}
+#loading p{color:var(--text-muted);font-size:12px}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <svg width="36" height="36" viewBox="0 0 40 40">
+    <circle cx="20" cy="20" r="16" fill="none" stroke="#f7931a" stroke-width="1.5" opacity=".25"/>
+    <path d="M26 16.5c.5-3.5-2-5.5-5.5-6.5l1-4-2.5-.5-1 4c-.7-.2-1.3-.3-2-.4l1-4-2.5-.5-1 4c-.5-.1-1-.2-1.5-.3l-3.5-.9-.7 2.5s1.8.4 1.8.5c1 .2 1.2.9 1.1 1.4l-2.7 11c-.1.4-.5.9-1.3.7l-1.8-.5L5 25.5l3.3.8c.6.2 1.2.3 1.8.5l-1 4 2.5.5 1-4c.7.2 1.4.4 2 .5l-1 4 2.5.5 1-4c4.2.8 7.3.5 8.6-3.3 1-2.9-.05-4.6-2.1-5.7 1.5-.4 2.6-1.4 2.9-3.3zm-5.2 7.3c-.7 2.9-5.5 1.3-7 1l1.2-5c1.5.4 6.5 1.1 5.8 4zm.7-7.4c-.7 2.6-4.7 1.3-6 1l1.1-4.6c1.3.3 5.6.9 4.9 3.6z" fill="#f7931a"/>
+  </svg>
+  <div class="spinner"></div>
+  <p>Loading Bitcoin network data…</p>
+</div>
+
+<div id="app">
+  <header id="header">
+    <div class="logo">
+      <svg width="26" height="26" viewBox="0 0 40 40">
+        <circle cx="20" cy="20" r="19" fill="none" stroke="#f7931a" stroke-width="1.5" opacity=".3"/>
+        <path d="M26 16.5c.5-3.5-2-5.5-5.5-6.5l1-4-2.5-.5-1 4c-.7-.2-1.3-.3-2-.4l1-4-2.5-.5-1 4c-.5-.1-1-.2-1.5-.3l-3.5-.9-.7 2.5s1.8.4 1.8.5c1 .2 1.2.9 1.1 1.4l-2.7 11c-.1.4-.5.9-1.3.7l-1.8-.5L5 25.5l3.3.8c.6.2 1.2.3 1.8.5l-1 4 2.5.5 1-4c.7.2 1.4.4 2 .5l-1 4 2.5.5 1-4c4.2.8 7.3.5 8.6-3.3 1-2.9-.05-4.6-2.1-5.7 1.5-.4 2.6-1.4 2.9-3.3zm-5.2 7.3c-.7 2.9-5.5 1.3-7 1l1.2-5c1.5.4 6.5 1.1 5.8 4zm.7-7.4c-.7 2.6-4.7 1.3-6 1l1.1-4.6c1.3.3 5.6.9 4.9 3.6z" fill="#f7931a"/>
+      </svg>
+      <div><div class="logo-text">BTC Network Explorer</div><div class="logo-sub">30-Week Evolution · Jun 2023 – Aug 2025</div></div>
+    </div>
+    <div class="pill-group" style="margin-left:8px">
+      <button class="pill active" id="tab-dyn" onclick="setMode('dynamic')">⚡ Dynamic</button>
+      <button class="pill" id="tab-play" onclick="setMode('play')">▶ Play</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="hstat"><div class="v" id="h-price">—</div><div class="l">BTC Price</div></div>
+    <div class="hstat"><div class="v" id="h-hash">—</div><div class="l">Hashrate EH/s</div></div>
+    <div class="hstat"><div class="v" id="h-clust">—</div><div class="l">C_avg_local</div></div>
+    <div id="week-badge">W— / W30</div>
+  </header>
+
+  <div id="main">
+    <!-- Graph canvas -->
+    <div id="graph-wrap">
+      <svg id="graph-svg"></svg>
+
+      <!-- Top-left overlay badges -->
+      <div class="overlay-top">
+        <div class="badge"><div class="badge-dot" id="p-dot"></div><span id="p-label">…</span></div>
+        <div class="badge badge-etf" id="etf-badge" style="display:none">⚡ POST-ETF PERIOD</div>
+        <div class="badge badge-date" id="date-badge">—</div>
+      </div>
+
+      <!-- Top-right: layout toggle -->
+      <div class="graph-toolbar">
+        <button class="tbtn active" id="btn-network" onclick="setLayout('network')">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="2" fill="currentColor"/><circle cx="2" cy="2" r="1.5" fill="currentColor" opacity=".6"/><circle cx="10" cy="2" r="1.5" fill="currentColor" opacity=".6"/><circle cx="2" cy="10" r="1.5" fill="currentColor" opacity=".6"/><circle cx="10" cy="10" r="1.5" fill="currentColor" opacity=".6"/><line x1="6" y1="6" x2="2" y2="2" stroke="currentColor" stroke-width="1" opacity=".5"/><line x1="6" y1="6" x2="10" y2="2" stroke="currentColor" stroke-width="1" opacity=".5"/><line x1="6" y1="6" x2="2" y2="10" stroke="currentColor" stroke-width="1" opacity=".5"/><line x1="6" y1="6" x2="10" y2="10" stroke="currentColor" stroke-width="1" opacity=".5"/></svg>
+          Network
+        </button>
+        <button class="tbtn" id="btn-galaxy" onclick="setLayout('galaxy')">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="2" fill="currentColor"/><circle cx="6" cy="6" r="5" stroke="currentColor" stroke-width=".8" opacity=".4"/><circle cx="6" cy="6" r="3.2" stroke="currentColor" stroke-width=".6" opacity=".3"/><circle cx="10.5" cy="6" r="1" fill="currentColor" opacity=".7"/><circle cx="1.5" cy="6" r=".8" fill="currentColor" opacity=".5"/><circle cx="6" cy="1.5" r=".8" fill="currentColor" opacity=".5"/></svg>
+          Galaxy
+        </button>
+      </div>
+
+      <div class="zoom-btns">
+        <div class="ibtn" id="zin">＋</div>
+        <div class="ibtn" id="zout">－</div>
+        <div class="ibtn" id="zrst">⊙</div>
+      </div>
+    </div>
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+      <div class="ss">
+        <h3>Week Insight</h3>
+        <div id="insight">Loading…</div>
+      </div>
+      <div class="ss">
+        <h3>Network Metrics</h3>
+        <div class="kgrid">
+          <div class="kpi"><div class="kv" id="k-nodes">—</div><div class="kl">Entity Nodes</div><div class="kd" id="d-nodes">—</div></div>
+          <div class="kpi"><div class="kv" id="k-edges">—</div><div class="kl">Edges</div><div class="kd" id="d-edges">—</div></div>
+          <div class="kpi"><div class="kv" style="color:var(--btc)" id="k-clust">—</div><div class="kl">C_avg_local</div><div class="kd" id="d-clust">—</div></div>
+          <div class="kpi"><div class="kv" id="k-cw">—</div><div class="kl">C_weighted</div><div class="kd" id="d-cw" style="color:var(--text-faint)">value-weighted</div></div>
+          <div class="kpi"><div class="kv" id="k-maxdeg">—</div><div class="kl">Max In-Degree</div><div class="kd" style="color:var(--text-faint)">hub size</div></div>
+          <div class="kpi"><div class="kv" id="k-meandeg">—</div><div class="kl">Mean Out-Deg</div><div class="kd" style="color:var(--text-faint)">avg connectivity</div></div>
+        </div>
+      </div>
+      <div class="ss">
+        <h3>Market &amp; Macro</h3>
+        <div class="kgrid">
+          <div class="kpi"><div class="kv" style="color:var(--btc)" id="k-price">—</div><div class="kl">BTC Price</div><div class="kd" id="d-price">—</div></div>
+          <div class="kpi"><div class="kv" id="k-hash">—</div><div class="kl">Hashrate EH/s</div><div class="kd" style="color:var(--text-faint)">mining power</div></div>
+          <div class="kpi"><div class="kv" id="k-vol">—</div><div class="kl">Vol $bn/day</div><div class="kd" style="color:var(--text-faint)">on-chain</div></div>
+          <div class="kpi"><div class="kv" id="k-etf">—</div><div class="kl">ETF Inflows $M</div><div class="kd" id="d-etf" style="color:var(--text-faint)">weekly net</div></div>
+        </div>
+      </div>
+      <div class="ss">
+        <h3>C_avg_local — All 30 Weeks</h3>
+        <div class="cl"><span>clustering coefficient</span><span style="color:var(--btc);font-family:var(--mono)" id="sc-val">—</span></div>
+        <div class="mini-wrap"><canvas id="spark-c"></canvas></div>
+      </div>
+      <div class="ss">
+        <h3>BTC Price &amp; Hashrate</h3>
+        <div class="mini-wrap"><canvas id="spark-p"></canvas></div>
+      </div>
+      <div class="ss">
+        <h3>Node Legend</h3>
+        <div class="leg">
+          <div class="li"><div class="ld" style="background:var(--btc)"></div>Hub · post-ETF</div>
+          <div class="li"><div class="ld" style="background:var(--blue)"></div>Hub · pre-ETF</div>
+          <div class="li"><div class="ld" style="background:var(--green)"></div>Cluster hub</div>
+          <div class="li"><div class="ld" style="background:#00bfbf"></div>Cluster member</div>
+          <div class="li"><div class="ld" style="background:#3a3a60"></div>Leaf node</div>
+          <div class="li" style="margin-top:4px;width:100%">
+            <svg width="28" height="6" style="flex-shrink:0"><line x1="0" y1="3" x2="28" y2="3" stroke="var(--btc)" stroke-width="2"/></svg>Hub–hub edge
+          </div>
+          <div class="li">
+            <svg width="28" height="6" style="flex-shrink:0"><line x1="0" y1="3" x2="28" y2="3" stroke="var(--blue)" stroke-width="1" opacity=".4"/></svg>Hub–leaf
+          </div>
+          <div class="li">
+            <svg width="28" height="6" style="flex-shrink:0"><line x1="0" y1="3" x2="28" y2="3" stroke="var(--teal)" stroke-width="1" opacity=".5"/></svg>Cluster edge
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Timeline -->
+  <div id="timeline">
+    <div class="tlc">
+      <div class="tll">
+        <button id="play-btn" onclick="togglePlay()">▶</button>
+        <select class="spd" id="spd-sel" onchange="playSpeed=+this.value">
+          <option value="4400">0.5×</option>
+          <option value="2600" selected>1×</option>
+          <option value="1300">2×</option>
+          <option value="600">4×</option>
+        </select>
+        <button class="lpbtn on" id="loop-btn" onclick="toggleLoop()">↺ Loop</button>
+      </div>
+      <div class="tlr">
+        <div class="tli">Week <strong id="tl-wn">—</strong> / 30</div>
+        <div class="tli">·</div>
+        <div class="tli"><strong id="tl-dr">—</strong></div>
+        <div class="tli" id="tl-per" style="color:var(--btc)">—</div>
+      </div>
+    </div>
+    <div id="tl-strip"></div>
+  </div>
+</div>
+
+<div id="tt">
+  <div class="tt-h" id="tt-h">Node</div>
+  <div class="tt-r">Type <span id="tt-t">—</span></div>
+  <div class="tt-r">Degree <span id="tt-d">—</span></div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════
+let weeks=[], series={};
+let curWeek=0, appMode='dynamic', layoutMode='network';
+let playing=false, looping=true, playSpeed=2600, playTimer=null;
+let sim=null, zoom=null;
+let cChart=null, pChart=null;
+
+// ═══════════════════════════════════════════════════════════════════════
+// LOAD
+// ═══════════════════════════════════════════════════════════════════════
+async function boot(){
+  try{
+    [weeks, series] = await Promise.all([
+      fetch('./data/summary.json').then(r=>r.json()),
+      fetch('./data/series.json').then(r=>r.json())
+    ]);
+    const graphs = await Promise.all(
+      weeks.map((_,i)=>fetch(`./data/week_${String(i+1).padStart(2,'0')}.json`).then(r=>r.json()))
+    );
+    graphs.forEach((g,i)=>{ weeks[i].graph=g.graph; });
+  } catch(e){
+    document.getElementById('loading').innerHTML=`
+      <div style="text-align:center;padding:40px;max-width:460px">
+        <div style="font-size:32px;margin-bottom:16px">⚠</div>
+        <h2 style="color:#ff4466;margin-bottom:12px">Data files not found</h2>
+        <p style="color:#6868a0;line-height:1.7">
+          You need to serve this folder via a local HTTP server.<br>
+          Open a terminal and run:<br><br>
+          <code style="background:#111120;padding:8px 16px;border-radius:6px;display:inline-block;color:#f7931a">
+            python3 -m http.server 8888
+          </code><br><br>
+          Then open <a href="http://localhost:8888" style="color:#f7931a">http://localhost:8888</a>
+        </p>
+      </div>`;
+    return;
+  }
+  buildStrip();
+  buildCharts();
+  initSVG();
+  setTimeout(()=>{ setWeek(0,false); document.getElementById('loading').style.display='none'; },80);
+  setupKeys();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// TIMELINE STRIP
+// ═══════════════════════════════════════════════════════════════════════
+function buildStrip(){
+  const el=document.getElementById('tl-strip');
+  weeks.forEach((w,i)=>{
+    const d=document.createElement('div');
+    d.className='tw'+(w.window_id===11?' etfw':'');
+    d.title=`W${w.window_id} · ${w.start_date} · C=${w.C_avg_local.toFixed(3)}`;
+    const h=Math.max(3,Math.round(w.C_avg_local*50));
+    const col=w.post_etf?`rgba(247,147,26,${0.35+w.C_avg_local*1.4})`:`rgba(74,158,255,${0.35+w.C_avg_local*1.4})`;
+    d.innerHTML=`<div class="tb" style="height:${h}px;background:${col}"></div>
+                 <span class="tw-label">W${w.window_id}</span>`;
+    d.onclick=()=>{ stopPlay(); setWeek(i); };
+    el.appendChild(d);
+  });
+}
+function syncStrip(i){
+  document.querySelectorAll('.tw').forEach((el,j)=>el.classList.toggle('cur',j===i));
+  const w=weeks[i];
+  document.getElementById('tl-wn').textContent=w.window_id;
+  document.getElementById('tl-dr').textContent=`${w.start_date} – ${w.end_date}`;
+  document.getElementById('tl-per').textContent=w.period_label.replace(/_\d+$/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// SIDEBAR CHARTS
+// ═══════════════════════════════════════════════════════════════════════
+function buildCharts(){
+  const labels=series.window_ids.map(id=>`W${id}`);
+  const pcols=series.post_etf.map(p=>p?'rgba(247,147,26,.7)':'rgba(74,158,255,.6)');
+
+  cChart=new Chart(document.getElementById('spark-c').getContext('2d'),{
+    type:'bar',
+    data:{labels,datasets:[{data:series.C_avg_local,backgroundColor:pcols,borderRadius:2,borderWidth:0}]},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:200},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{display:false},y:{display:true,min:0,max:0.42,
+        grid:{color:'rgba(255,255,255,.03)'},
+        ticks:{color:'#2e2e50',font:{size:8},maxTicksLimit:3}}}
+    }
+  });
+
+  const mx=Math.max(...series.btc_price), mh=Math.max(...series.hashrate_ehs);
+  pChart=new Chart(document.getElementById('spark-p').getContext('2d'),{
+    type:'line',
+    data:{labels,datasets:[
+      {data:series.btc_price.map(v=>v/mx),borderColor:'#f7931a',backgroundColor:'rgba(247,147,26,.07)',
+       borderWidth:2,pointRadius:0,fill:true,tension:0.4},
+      {data:series.hashrate_ehs.map(v=>v/mh),borderColor:'#9b59ff',backgroundColor:'transparent',
+       borderWidth:1.5,pointRadius:0,fill:false,tension:0.4,borderDash:[3,2]}
+    ]},
+    options:{
+      responsive:true,maintainAspectRatio:false,animation:{duration:200},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{display:false},y:{display:false,min:0,max:1.15}}
+    }
+  });
+}
+function syncCharts(i){
+  const cols=series.post_etf.map((p,j)=>{
+    if(j===i) return '#ffffff';
+    return p?'rgba(247,147,26,.6)':'rgba(74,158,255,.45)';
+  });
+  cChart.data.datasets[0].backgroundColor=cols;
+  cChart.update('none');
+  document.getElementById('sc-val').textContent=weeks[i].C_avg_local.toFixed(4);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// SVG INIT
+// ═══════════════════════════════════════════════════════════════════════
+let gRoot, gEdges, gNodes;
+
+function initSVG(){
+  const svg=d3.select('#graph-svg');
+
+  // Defs: glow filters
+  const defs=svg.append('defs');
+  // Hub glow — blue (pre-ETF)
+  addGlow(defs,'glow-blue','#4a9eff',5);
+  // Hub glow — orange (post-ETF)
+  addGlow(defs,'glow-btc','#f7931a',6);
+  // Subtle leaf glow
+  addGlow(defs,'glow-soft','#ffffff',3);
+
+  // Zoom
+  zoom=d3.zoom().scaleExtent([0.15,10])
+    .on('zoom',ev=>gRoot.attr('transform',ev.transform));
+  svg.call(zoom).on('dblclick.zoom',null);
+
+  gRoot=svg.append('g').attr('id','gRoot');
+  gEdges=gRoot.append('g').attr('id','gEdges');
+  gNodes=gRoot.append('g').attr('id','gNodes');
+
+  // Zoom buttons
+  document.getElementById('zin').onclick=()=>svg.transition().duration(280).call(zoom.scaleBy,1.5);
+  document.getElementById('zout').onclick=()=>svg.transition().duration(280).call(zoom.scaleBy,0.67);
+  document.getElementById('zrst').onclick=()=>svg.transition().duration(350).call(zoom.transform,d3.zoomIdentity);
+}
+
+function addGlow(defs,id,color,blur){
+  const f=defs.append('filter').attr('id',id).attr('x','-60%').attr('y','-60%').attr('width','220%').attr('height','220%');
+  f.append('feGaussianBlur').attr('stdDeviation',blur).attr('result','blur');
+  const m=f.append('feMerge');
+  m.append('feMergeNode').attr('in','blur');
+  m.append('feMergeNode').attr('in','SourceGraphic');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// LAYOUT TOGGLE
+// ═══════════════════════════════════════════════════════════════════════
+function setLayout(l){
+  layoutMode=l;
+  document.getElementById('btn-network').classList.toggle('active',l==='network');
+  document.getElementById('btn-galaxy').classList.toggle('active',l==='galaxy');
+  if(weeks[curWeek]) renderGraph(weeks[curWeek],true);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// GRAPH RENDER
+// ═══════════════════════════════════════════════════════════════════════
+function renderGraph(weekData, animate=true){
+  const svgEl=document.getElementById('graph-svg');
+  const W=svgEl.clientWidth||900, H=svgEl.clientHeight||520;
+  const CX=W/2, CY=H/2;
+  const postEtf=weekData.post_etf;
+  const C=weekData.C_avg_local;
+
+  // ── Node data ──────────────────────────────────────────────────────
+  const rawNodes=weekData.graph.nodes;
+  const rawEdges=weekData.graph.edges;
+
+  // Compute node size:
+  //   hubs: large, proportional to actual hub rank (index 0 = biggest)
+  //   cluster hubs: medium
+  //   cluster members: small-medium
+  //   leaves: tiny
+  const sizeMap={hub:null, cluster_hub:9, cluster_member:5, leaf:3};
+  const hubNodes=rawNodes.filter(n=>n.type==='hub');
+  const nHubs=hubNodes.length||1;
+
+  // Pre-compute radius range for colour scaling
+  const maxHubR = 42, minHubR = 14;
+
+  // Colour scale: maps normalised radius (0→1) to colour
+  // pre-ETF: dark slate → mid blue → bright blue
+  // post-ETF: dark brown → amber → bright orange
+  function nodeColour(r, type, postEtf){
+    if(type==='cluster_hub') return '#00ff88';
+    if(type==='cluster_member') return '#00bfbf';
+    if(type==='leaf') return '#2a2a50';
+    // Hub: interpolate by normalised radius
+    const t = Math.max(0, Math.min(1, (r - minHubR) / (maxHubR - minHubR)));
+    if(postEtf){
+      // dark brown (#4a2200) → amber (#cc6600) → bitcoin orange (#f7931a)
+      if(t < 0.5){
+        const s = t*2;
+        return lerpColor('#3a1800','#cc6600',s);
+      } else {
+        const s = (t-0.5)*2;
+        return lerpColor('#cc6600','#f7931a',s);
+      }
+    } else {
+      // dark navy (#0d1a33) → mid blue (#1f6fb5) → bright blue (#4a9eff)
+      if(t < 0.5){
+        const s = t*2;
+        return lerpColor('#0d1a33','#1f6fb5',s);
+      } else {
+        const s = (t-0.5)*2;
+        return lerpColor('#1f6fb5','#4a9eff',s);
+      }
+    }
+  }
+
+  function lerpColor(a, b, t){
+    const ah=parseInt(a.slice(1),16), bh=parseInt(b.slice(1),16);
+    const ar=(ah>>16)&255, ag=(ah>>8)&255, ab=ah&255;
+    const br=(bh>>16)&255, bg=(bh>>8)&255, bb=bh&255;
+    const r=Math.round(ar+(br-ar)*t);
+    const g=Math.round(ag+(bg-ag)*t);
+    const bl2=Math.round(ab+(bb-ab)*t);
+    return `#${((1<<24)|(r<<16)|(g<<8)|bl2).toString(16).slice(1)}`;
+  }
+
+  const nodes=rawNodes.map(n=>{
+    let r;
+    if(n.type==='hub'){
+      const rank=hubNodes.indexOf(n);
+      r=42 - rank*(28/nHubs);
+      r=Math.max(minHubR,Math.min(maxHubR,r));
+    } else {
+      r=sizeMap[n.type]||4;
+    }
+    const fill=nodeColour(r, n.type, postEtf);
+    // Glow only on larger hubs (top 40% of range)
+    const t=(r-minHubR)/(maxHubR-minHubR);
+    let glowId=null;
+    if(n.type==='hub' && t>0.4){
+      glowId=postEtf?'url(#glow-btc)':'url(#glow-blue)';
+    } else if(n.type==='cluster_hub'){
+      glowId='url(#glow-soft)';
+    }
+    return {...n, r, fill, glowId,
+      x:CX+(Math.random()-.5)*200, y:CY+(Math.random()-.5)*200, vx:0,vy:0};
+  });
+
+  const nodeById={};
+  nodes.forEach(n=>{nodeById[n.id]=n;});
+
+  const links=rawEdges
+    .filter(e=>nodeById[e.source]&&nodeById[e.target])
+    .map(e=>({source:nodeById[e.source],target:nodeById[e.target],weight:e.weight||1}));
+
+  // ── Force layout params depend on layoutMode ──────────────────────
+  const isGalaxy=layoutMode==='galaxy';
+
+  if(sim) sim.stop();
+
+  sim=d3.forceSimulation(nodes)
+    .alpha(1).alphaDecay(0.028).velocityDecay(0.45)
+    .force('link', d3.forceLink(links)
+      .distance(d=>{
+        const sh=d.source.type==='hub', th=d.target.type==='hub';
+        if(sh&&th) return isGalaxy ? 80 : 130;
+        if(sh||th) return isGalaxy ? 35 : 55;
+        return isGalaxy ? 18 : 28;
+      })
+      .strength(d=>{
+        const sh=d.source.type==='hub', th=d.target.type==='hub';
+        return (sh&&th) ? 0.6 : 0.3;
+      })
+    )
+    .force('charge', d3.forceManyBody()
+      .strength(n=>isGalaxy ? (n.type==='hub'?-60:-8) : (n.type==='hub'?-180:-30))
+    )
+    .force('center', d3.forceCenter(CX,CY).strength(isGalaxy?0.25:0.08))
+    .force('collide', d3.forceCollide().radius(n=>n.r+3).strength(0.7))
+    // Galaxy: extra radial force — leaves orbit outward, hubs cluster in core
+    .force('radial', isGalaxy
+      ? d3.forceRadial(n=>{
+          if(n.type==='hub') return 0;
+          if(n.type==='cluster_hub') return 110;
+          if(n.type==='cluster_member') return 150;
+          return 220;
+        }, CX, CY).strength(isGalaxy?0.35:0)
+      : null
+    )
+    .on('tick', tick);
+
+  // ── Edge colours ──────────────────────────────────────────────────
+  function edgeColor(d){
+    const sh=d.source.type==='hub', th=d.target.type==='hub';
+    if(sh&&th) return postEtf?'rgba(247,147,26,.55)':'rgba(74,158,255,.5)';
+    if(sh||th) return postEtf?'rgba(247,147,26,.10)':'rgba(74,158,255,.12)';
+    if(d.source.type==='cluster_hub'||d.target.type==='cluster_hub') return 'rgba(0,212,170,.25)';
+    return 'rgba(0,191,191,.12)';
+  }
+  function edgeWidth(d){
+    const sh=d.source.type==='hub', th=d.target.type==='hub';
+    if(sh&&th) return 1.5;
+    if(sh||th) return 0.5;
+    return 0.35;
+  }
+
+  // ── D3 data join ──────────────────────────────────────────────────
+  // Edges
+  const eSel=gEdges.selectAll('line').data(links, d=>`${d.source.id}-${d.target.id}`);
+  eSel.exit().transition().duration(300).attr('stroke-opacity',0).remove();
+  const eEnter=eSel.enter().append('line')
+    .attr('stroke-opacity',0)
+    .attr('stroke', edgeColor)
+    .attr('stroke-width', edgeWidth);
+  eEnter.transition().duration(animate?500:0).attr('stroke-opacity',1);
+  const eMerge=eEnter.merge(eSel)
+    .attr('stroke', edgeColor)
+    .attr('stroke-width', edgeWidth);
+
+  // Nodes
+  const nSel=gNodes.selectAll('circle').data(nodes, d=>d.id);
+  nSel.exit().transition().duration(300).attr('r',0).attr('opacity',0).remove();
+
+  const nEnter=nSel.enter().append('circle')
+    .attr('r',0).attr('opacity',0)
+    .attr('fill',d=>d.fill)
+    .attr('stroke',d=>d.type==='hub'?'rgba(255,255,255,.25)':'none')
+    .attr('stroke-width',d=>d.type==='hub'?1:0)
+    .attr('filter',d=>d.glowId||null)
+    .style('cursor','pointer')
+    .on('mouseover',(ev,d)=>{
+      const t=document.getElementById('tt');
+      document.getElementById('tt-h').textContent=d.type==='hub'?`Hub node (rank ${hubNodes.indexOf(d)+1})`:d.type.replace('_',' ');
+      document.getElementById('tt-t').textContent=d.type.replace('_',' ');
+      document.getElementById('tt-d').textContent=d.degree;
+      t.style.display='block';
+      t.style.left=(ev.clientX+12)+'px'; t.style.top=(ev.clientY-8)+'px';
+    })
+    .on('mousemove',ev=>{
+      const t=document.getElementById('tt');
+      t.style.left=(ev.clientX+12)+'px'; t.style.top=(ev.clientY-8)+'px';
+    })
+    .on('mouseout',()=>{document.getElementById('tt').style.display='none'})
+    .call(d3.drag()
+      .on('start',(ev,d)=>{if(!ev.active)sim.alphaTarget(0.3).restart();d.fx=d.x;d.fy=d.y})
+      .on('drag',(ev,d)=>{d.fx=ev.x;d.fy=ev.y})
+      .on('end',(ev,d)=>{if(!ev.active)sim.alphaTarget(0);d.fx=null;d.fy=null})
+    );
+
+  nEnter.transition().duration(animate?450:0)
+    .attr('r',d=>d.r).attr('opacity',1);
+
+  // Update existing nodes (colour may change week-to-week)
+  nSel.transition().duration(animate?350:0)
+    .attr('fill',d=>d.fill)
+    .attr('r',d=>d.r)
+    .attr('filter',d=>d.glowId||null);
+
+  function tick(){
+    eMerge.merge(eEnter)
+      .attr('x1',d=>d.source.x).attr('y1',d=>d.source.y)
+      .attr('x2',d=>d.target.x).attr('y2',d=>d.target.y);
+    nEnter.merge(nSel)
+      .attr('cx',d=>d.x).attr('cy',d=>d.y);
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// SIDEBAR UPDATE
+// ═══════════════════════════════════════════════════════════════════════
+function fmt(n){
+  if(n>=1e6) return (n/1e6).toFixed(1)+'M';
+  if(n>=1e3) return (n/1e3).toFixed(0)+'K';
+  return String(n);
+}
+function delta(d,goodIsUp=true){
+  if(!d) return '<span class="neu">—</span>';
+  const up=d.startsWith('+');
+  const cls=up?(goodIsUp?'pos':'neg'):(goodIsUp?'neg':'pos');
+  return `<span class="${cls}">${d}</span>`;
+}
+
+function setWeek(i, animate=true){
+  if(i<0||i>=weeks.length) return;
+  curWeek=i;
+  const w=weeks[i];
+
+  // Header
+  document.getElementById('h-price').textContent='$'+w.btc_price.toLocaleString('en',{maximumFractionDigits:0});
+  document.getElementById('h-hash').textContent=w.hashrate_ehs.toFixed(1);
+  document.getElementById('h-clust').textContent=w.C_avg_local.toFixed(4);
+  document.getElementById('week-badge').textContent=`W${w.window_id} / W30`;
+
+  // Period badge
+  document.getElementById('p-dot').style.background=w.period_color;
+  document.getElementById('p-label').textContent=w.period_label.replace(/_\d+$/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+  const etfB=document.getElementById('etf-badge');
+  etfB.style.display=w.post_etf?'inline-flex':'none';
+  let dateStr=`${w.start_date}  →  ${w.end_date}`;
+  if(w.flag_anomaly) dateStr+='  ⭐';
+  if(w.flag_short)   dateStr+='  ⚡ 2-day';
+  document.getElementById('date-badge').textContent=dateStr;
+
+  // Insight
+  const ins=document.getElementById('insight');
+  ins.textContent=w.insight;
+  ins.classList.remove('fi'); void ins.offsetWidth; ins.classList.add('fi');
+
+  // KPIs
+  document.getElementById('k-nodes').textContent=fmt(w.n_nodes);
+  document.getElementById('k-edges').textContent=fmt(w.n_edges);
+  document.getElementById('k-clust').textContent=w.C_avg_local.toFixed(4);
+  document.getElementById('k-cw').textContent=w.C_weighted.toFixed(4);
+  document.getElementById('k-maxdeg').textContent=fmt(w.max_in_degree);
+  document.getElementById('k-meandeg').textContent=w.mean_out_degree.toFixed(2);
+  document.getElementById('d-nodes').innerHTML=delta(w.delta_nodes,true);
+  document.getElementById('d-edges').innerHTML=delta(w.delta_edges,true);
+  document.getElementById('d-clust').innerHTML=delta(w.delta_C,false);
+  document.getElementById('k-price').textContent='$'+w.btc_price.toLocaleString('en',{maximumFractionDigits:0});
+  document.getElementById('k-hash').textContent=w.hashrate_ehs.toFixed(1);
+  document.getElementById('k-vol').textContent=w.volume_bn.toFixed(1);
+  const etfV=w.etf_inflows;
+  document.getElementById('k-etf').textContent=etfV>0?'+$'+etfV.toFixed(0):(etfV<0?'-$'+Math.abs(etfV).toFixed(0):'—');
+  document.getElementById('d-price').innerHTML=delta(w.delta_price,true);
+
+  syncStrip(i);
+  syncCharts(i);
+  if(w.graph) renderGraph(w, animate);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// PLAY
+// ═══════════════════════════════════════════════════════════════════════
+function togglePlay(){ playing?stopPlay():startPlay(); }
+function startPlay(){ playing=true; document.getElementById('play-btn').textContent='⏸'; step(); }
+function stopPlay(){ playing=false; document.getElementById('play-btn').textContent='▶'; clearTimeout(playTimer); }
+function step(){
+  if(!playing) return;
+  let nxt=curWeek+1;
+  if(nxt>=weeks.length){ if(looping){nxt=0;}else{stopPlay();return;} }
+  setWeek(nxt,true);
+  playTimer=setTimeout(step,playSpeed);
+}
+function toggleLoop(){
+  looping=!looping;
+  document.getElementById('loop-btn').classList.toggle('on',looping);
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// MODE
+// ═══════════════════════════════════════════════════════════════════════
+function setMode(m){
+  appMode=m;
+  document.getElementById('tab-dyn').classList.toggle('active',m==='dynamic');
+  document.getElementById('tab-play').classList.toggle('active',m==='play');
+  if(m==='play') startPlay(); else stopPlay();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════════════════════════════
+function setupKeys(){
+  document.addEventListener('keydown',e=>{
+    if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT') return;
+    if(e.key===' '){e.preventDefault();togglePlay();}
+    if(e.key==='ArrowRight'){stopPlay();setWeek(curWeek+1);}
+    if(e.key==='ArrowLeft') {stopPlay();setWeek(curWeek-1);}
+    if(e.key==='g') setLayout(layoutMode==='galaxy'?'network':'galaxy');
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// RESIZE
+// ═══════════════════════════════════════════════════════════════════════
+let resizeT;
+window.addEventListener('resize',()=>{
+  clearTimeout(resizeT);
+  resizeT=setTimeout(()=>{ if(weeks[curWeek]) renderGraph(weeks[curWeek],false); },200);
+});
+
+boot();
+</script>
+<script data-pplx-inline-edit>
+(function(){
+  if(window===window.top)return;
+  function inlineAll(orig,clone){
+    if(orig.nodeType!==1)return;
+    try{
+      var cs=getComputedStyle(orig);
+      var t='';
+      for(var i=0;i<cs.length;i++){t+=cs[i]+':'+cs.getPropertyValue(cs[i])+';';}
+      clone.style.cssText=t;
+    }catch(e){}
+    var oc=orig.children,cc=clone.children;
+    for(var j=0;j<oc.length&&j<cc.length;j++){inlineAll(oc[j],cc[j]);}
+  }
+  function stripExternal(clone){
+    var imgs=clone.querySelectorAll('img');
+    for(var i=0;i<imgs.length;i++){
+      var s=imgs[i].getAttribute('src');
+      if(s&&!s.startsWith('data:'))imgs[i].removeAttribute('src');
+    }
+    var all=clone.querySelectorAll('*');
+    for(var i=0;i<all.length;i++){
+      var st=all[i].style.cssText;
+      if(st&&st.indexOf('url(')>=0){
+        all[i].style.cssText=st.replace(/url\(["']?(?!data:)[^)"']*["']?\)/gi,'none');
+      }
+    }
+  }
+  window.addEventListener('message',function(e){
+    if(!e.data||e.data.type!=='INLINE_EDIT_CAPTURE_REQUEST')return;
+    var scrollX=window.scrollX||window.pageXOffset||0;
+    var scrollY=window.scrollY||window.pageYOffset||0;
+    var w=window.innerWidth,h=window.innerHeight;
+    try{
+      var clone=document.documentElement.cloneNode(true);
+      var rm=clone.querySelectorAll('script,link[rel="stylesheet"],style');
+      for(var i=0;i<rm.length;i++){rm[i].remove();}
+      inlineAll(document.documentElement,clone);
+      stripExternal(clone);
+      var html=new XMLSerializer().serializeToString(clone);
+      var svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'
+        +'<foreignObject width="100%" height="100%">'
+        +'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+w+'px;height:'+h+'px;overflow:hidden">'
+        +'<div style="transform:translate(-'+scrollX+'px,-'+scrollY+'px);transform-origin:top left">'
+        +html+'</div></div></foreignObject></svg>';
+      var svgUrl='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+      var img=new Image();
+      img.onload=function(){
+        var c=document.createElement('canvas');c.width=w;c.height=h;
+        c.getContext('2d').drawImage(img,0,0);
+        window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:c.toDataURL('image/png'),scrollX:scrollX,scrollY:scrollY},'*');
+      };
+      img.onerror=function(){
+        window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:null,scrollX:scrollX,scrollY:scrollY},'*');
+      };
+      img.src=svgUrl;
+    }catch(err){
+      window.parent.postMessage({type:'INLINE_EDIT_SCREENSHOT_RESULT',dataUrl:null,scrollX:scrollX,scrollY:scrollY},'*');
+    }
+  });
+})();
+</script></body>
+</html>
